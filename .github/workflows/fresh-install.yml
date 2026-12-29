@@ -1,0 +1,141 @@
+name: Fresh install smoke test
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays at 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Test mode"
+        type: choice
+        options:
+          - normal
+          - tokenizers-regression
+        default: normal
+
+permissions:
+  contents: read
+
+jobs:
+  released-package:
+    name: Released package (fresh deps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Restore Hugging Face model cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ runner.os }}-huggingface-glowfin-models-v1
+          restore-keys: |
+            ${{ runner.os }}-huggingface-
+
+      - name: Create virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+
+      - name: Install released Glowfin package
+        run: python -m pip install --upgrade pip glowfin
+
+      - name: Force tokenizers regression (manual test only)
+        if: ${{ inputs.mode == 'tokenizers-regression' }}
+        run: python -m pip install --no-deps tokenizers==1.0.0
+
+      - name: Show installed packages
+        run: python -m pip list
+
+      - name: Create smoke-test repository
+        run: |
+          set -euo pipefail
+          REPO="$RUNNER_TEMP/smoke-repo"
+          mkdir -p "$REPO"
+          printf '%s\n' '# Smoke Test Project' '' 'This is a small repository used to verify Glowfin indexing and drift checks.' '' 'The project provides a greeting function in example.py.' > "$REPO/README.md"
+          printf '%s\n' 'def greet(name: str) -> str:' '    """Return a friendly greeting."""' '    return f"Hello, {name}!"' '' '' 'if __name__ == "__main__":' '    print(greet("world"))' > "$REPO/example.py"
+          git -C "$REPO" init
+          git -C "$REPO" config user.email "smoke-test@example.com"
+          git -C "$REPO" config user.name "Smoke Test"
+          git -C "$REPO" add README.md example.py
+          git -C "$REPO" commit -m "Initial commit"
+
+      - name: Index smoke-test repository
+        run: glowfin index "$RUNNER_TEMP/smoke-repo"
+
+      - name: Run drift smoke test
+        working-directory: ${{ runner.temp }}/smoke-repo
+        run: glowfin drift . --no-llm --ci
+
+  main-branch-wheel:
+    name: Main branch wheel (fresh deps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Restore Hugging Face model cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/huggingface
+          key: ${{ runner.os }}-huggingface-glowfin-models-${{ hashFiles('src/glowfin/models/registry.py') }}
+          restore-keys: |
+            ${{ runner.os }}-huggingface-glowfin-models-
+            ${{ runner.os }}-huggingface-
+
+      - name: Build wheel
+        run: uv build --wheel
+
+      - name: Create virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+
+      - name: Install built wheel
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install dist/glowfin-*.whl
+
+      - name: Force tokenizers regression (manual test only)
+        if: ${{ inputs.mode == 'tokenizers-regression' }}
+        run: python -m pip install --no-deps tokenizers==1.0.0
+
+      - name: Show installed packages
+        run: python -m pip list
+
+      - name: Create smoke-test repository
+        run: |
+          set -euo pipefail
+          REPO="$RUNNER_TEMP/smoke-repo"
+          mkdir -p "$REPO"
+          printf '%s\n' '# Smoke Test Project' '' 'This is a small repository used to verify Glowfin indexing and drift checks.' '' 'The project provides a greeting function in example.py.' > "$REPO/README.md"
+          printf '%s\n' 'def greet(name: str) -> str:' '    """Return a friendly greeting."""' '    return f"Hello, {name}!"' '' '' 'if __name__ == "__main__":' '    print(greet("world"))' > "$REPO/example.py"
+          git -C "$REPO" init
+          git -C "$REPO" config user.email "smoke-test@example.com"
+          git -C "$REPO" config user.name "Smoke Test"
+          git -C "$REPO" add README.md example.py
+          git -C "$REPO" commit -m "Initial commit"
+
+      - name: Index smoke-test repository
+        run: glowfin index "$RUNNER_TEMP/smoke-repo"
+
+      - name: Run drift smoke test
+        working-directory: ${{ runner.temp }}/smoke-repo
+        run: glowfin drift . --no-llm --ci
+
