@@ -17,6 +17,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Changes waiting for the next release are in [`changelog.d/`](https://github.com/glowfin-dev/Glowfin/tree/main/changelog.d/).
 
+## [0.3.2]
+
+### Added
+
+- OCaml files (`.ml` and `.mli`) are indexed, with their functions, types, modules and calls. ([#70](https://github.com/spearbot/Glowfin/issues/70))
+
+### Fixed
+
+- `glowfin drift --no-llm` avoids importing model and indexing dependencies when checking a local project. ([#26](https://github.com/spearbot/Glowfin/issues/26))
+- `glowfin drift --ci` now fails when git refuses to read a repository because another user owns
+  it, instead of passing without checking its history. The report shows the command that fixes it. ([#124](https://github.com/spearbot/Glowfin/issues/124))
+- Links to cited lines now open the right page for repositories on Codeberg and on Gitea and
+  Forgejo hosts, instead of a page that doesn't exist. ([#131](https://github.com/spearbot/Glowfin/issues/131))
+
+### Security
+
+- Files that `.gitignore` hides are no longer indexed or checked when git refuses to read a repository, for
+  example a folder mounted in Docker that another user owns. Before, Glowfin read every file there, so local
+  secrets in ignored files could end up in the index. If that applies to you, run `glowfin index --full` on
+  the repository to clear them.
+
 ## [0.3.1]
 
 ### Added
@@ -558,7 +579,8 @@ still read when the new names are absent.
   Observatory web UI (streaming chat, grounding ring, drift report).
 - CI/CD workflows, multi-stage Docker build, documentation, and an evaluation harness.
 
-[Unreleased]: https://github.com/glowfin-dev/Glowfin/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/spearbot/Glowfin/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/spearbot/Glowfin/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/glowfin-dev/Glowfin/compare/v0.3.1rc1...v0.3.1
 [0.3.1rc1]: https://github.com/glowfin-dev/Glowfin/compare/v0.3.0...v0.3.1rc1
 [0.3.0]: https://github.com/glowfin-dev/Glowfin/compare/v0.2.1...v0.3.0
